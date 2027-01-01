@@ -1,0 +1,112 @@
+name: Build Nafea TV Android APK v1.1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Organize Android project and add ExoPlayer
+        run: |
+          if [ -d "Nafea-TV-Android-v1.1/app" ]; then
+            cd Nafea-TV-Android-v1.1
+          elif [ ! -f "app/src/main/AndroidManifest.xml" ]; then
+            mkdir -p app/src/main/java/com/nafeatv/android
+            mkdir -p app/src/main/res/drawable
+            mkdir -p app/src/main/assets/www/assets
+            mkdir -p app/src/main/assets/www/css
+            mkdir -p app/src/main/assets/www/js
+
+            [ -f MainActivity.java ] && cp MainActivity.java app/src/main/java/com/nafeatv/android/
+            [ -f AndroidManifest.xml ] && cp AndroidManifest.xml app/src/main/
+            [ -f ic_launcher.png ] && cp ic_launcher.png app/src/main/res/drawable/
+            [ -f tv_banner.png ] && cp tv_banner.png app/src/main/res/drawable/
+            [ -f icon.png ] && cp icon.png app/src/main/assets/www/assets/
+            [ -f index.html ] && cp index.html app/src/main/assets/www/
+            [ -f styles.css ] && cp styles.css app/src/main/assets/www/css/
+            [ -f app.js ] && cp app.js app/src/main/assets/www/js/
+            [ -f api.js ] && cp api.js app/src/main/assets/www/js/
+            [ -f i18n.js ] && cp i18n.js app/src/main/assets/www/js/
+          fi
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "NafeaTV"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.nafeatv.android'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.nafeatv.android"
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 2
+                  versionName "1.1.0"
+              }
+              buildTypes {
+                  release { minifyEnabled false }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.media3:media3-exoplayer:1.3.1'
+              implementation 'androidx.media3:media3-exoplayer-hls:1.3.1'
+              implementation 'androidx.media3:media3-ui:1.3.1'
+          }
+          EOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+          cache-disabled: true
+
+      - name: Build Android APK
+        run: |
+          if [ -d "Nafea-TV-Android-v1.1/app" ]; then cd Nafea-TV-Android-v1.1; fi
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/Nafea-TV-Android.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nafea-TV-Android-APK
+          path: Nafea-TV-Android.apk
